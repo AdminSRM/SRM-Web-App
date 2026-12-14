@@ -296,8 +296,10 @@ function OrderPage() {
 	const bulkActive = bulk.isBulk && litres >= BULK_MIN_LITRES;
 	const shownBulk: BulkDetails | null =
 		bulkActive || bulk.hasCommission ? { ...bulk, isBulk: bulkActive } : null;
+	const commissionAnswered = bulk.hasCommission !== null;
 	const orderComplete =
 		total > 0 &&
+		commissionAnswered &&
 		companyProvided &&
 		(!bulk.hasCommission || bulkDetailsValid(bulk));
 	const loadingComplete =
@@ -372,9 +374,11 @@ function OrderPage() {
 						? "No prices set for this depot today — pick another depot, or call the desk."
 						: total === 0
 							? "Add a quantity to continue"
-							: !companyProvided
-								? "Enter the company this order is for"
-								: "Enter the commission account's name, 10-digit number and bank",
+							: !commissionAnswered
+								? "Answer Yes or No: does a commission apply?"
+								: !companyProvided
+									? "Enter the company this order is for"
+									: "Enter the commission account's name, 10-digit number and bank",
 					onClick: () => setStep("loading"),
 				}
 			: step === "loading"
