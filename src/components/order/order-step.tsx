@@ -6,6 +6,7 @@ import { NativeSelectOption } from "@/components/ui/native-select";
 import {
 	BULK_MIN_LITRES,
 	type BulkDetails,
+	commissionEntered,
 	type Depot,
 	type DepotProduct,
 } from "@/lib/api";
@@ -287,132 +288,89 @@ function BulkBuyer({
 	bulk: BulkDetails;
 	onChange: (bulk: BulkDetails) => void;
 }) {
-	const set = (patch: Partial<BulkDetails>) => onChange({ ...bulk, ...patch });
+	// A commission applies once anything is typed in its boxes; clearing them
+	// takes it off again. Nothing to tick first (the MD, 14 Dec 2026).
+	const set = (patch: Partial<BulkDetails>) => {
+		const next = { ...bulk, ...patch };
+		onChange({ ...next, hasCommission: commissionEntered(next) });
+	};
 	const digits = bulk.accountNumber.replace(/\s+/g, "");
 	const numberWrong = digits !== "" && !/^\d{10}$/.test(digits);
 	const canBeBulk = qty >= BULK_MIN_LITRES;
 	return (
 		<div className="mt-3 space-y-2.5">
-			{/* A required Yes or No, nothing picked to start with: a tick box left
-			    alone was a commission skipped (the MD, 14 Dec 2026). */}
-			<div
-				className={cn(
-					"rounded-lg border p-3.5",
-					bulk.hasCommission === null
-						? "border-accent/60 bg-accent/5"
-						: "border-accent/30 bg-accent/5",
-				)}
-			>
-				<p id="commission-question" className="text-sm font-semibold">
-					Does a commission apply to this order?
-					<span className="ml-1 text-destructive" aria-hidden>
-						*
-					</span>
-				</p>
+			{/* Always on show, nothing to tick first: a tick box that had to be
+			    ticked before the boxes appeared was a commission skipped (the MD,
+			    14 Dec 2026). Filled in = a commission applies; left blank = none. */}
+			<div className="rounded-lg border border-accent/30 bg-accent/5 p-3.5">
+				<p className="text-sm font-semibold">Commission account</p>
 				<p className="mt-0.5 text-xs leading-snug text-muted-foreground">
-					{bulk.hasCommission
-						? "Please enter the account your commission will be paid into."
-						: "Choose Yes or No to continue."}
+					If a commission applies to this order, enter the account it will be
+					paid into. Leave blank if there is no commission.
 				</p>
-				<div
-					role="radiogroup"
-					aria-labelledby="commission-question"
-					aria-required="true"
-					className="mt-3 grid grid-cols-2 gap-2.5"
-				>
-					{(
-						[
-							{ value: true, id: "commission-yes", label: "Yes" },
-							{ value: false, id: "commission-no", label: "No" },
-						] as const
-					).map((opt) => {
-						const on = bulk.hasCommission === opt.value;
-						return (
-							<button
-								key={opt.id}
-								id={opt.id}
-								type="button"
-								role="radio"
-								aria-checked={on}
-								onClick={() => set({ hasCommission: opt.value })}
-								className={cn(
-									"flex h-11 items-center justify-center gap-2 rounded-lg border text-sm font-semibold transition-colors",
-									on
-										? "border-accent bg-accent text-accent-foreground"
-										: "border-input bg-card hover:border-accent/60",
-								)}
-							>
-								{opt.label}
-							</button>
-						);
-					})}
+				<div className="mt-3.5 grid gap-3 sm:grid-cols-3">
+					<Field>
+						<FieldLabel
+							htmlFor="bulk-account-name"
+							className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase"
+						>
+							Name
+						</FieldLabel>
+						<BoxedInput
+							id="bulk-account-name"
+							value={bulk.accountName}
+							onChange={(e) => set({ accountName: e.target.value })}
+							placeholder="Name on the account"
+							required={bulk.hasCommission}
+							aria-required={bulk.hasCommission}
+						/>
+					</Field>
+					<Field>
+						<FieldLabel
+							htmlFor="bulk-account-number"
+							className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase"
+						>
+							Account number
+						</FieldLabel>
+						<BoxedInput
+							id="bulk-account-number"
+							inputMode="numeric"
+							value={bulk.accountNumber}
+							onChange={(e) =>
+								set({
+									accountNumber: e.target.value
+										.replace(/[^\d\s]/g, "")
+										.slice(0, 13),
+								})
+							}
+							placeholder="10 digits"
+							required={bulk.hasCommission}
+							aria-required={bulk.hasCommission}
+							aria-invalid={numberWrong || undefined}
+						/>
+						{numberWrong && (
+							<p className="mt-1 text-xs text-destructive">
+								An account number is 10 digits.
+							</p>
+						)}
+					</Field>
+					<Field>
+						<FieldLabel
+							htmlFor="bulk-bank"
+							className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase"
+						>
+							Bank
+						</FieldLabel>
+						<BoxedInput
+							id="bulk-bank"
+							value={bulk.bankName}
+							onChange={(e) => set({ bankName: e.target.value })}
+							placeholder="e.g. Zenith Bank"
+							required={bulk.hasCommission}
+							aria-required={bulk.hasCommission}
+						/>
+					</Field>
 				</div>
-
-				{bulk.hasCommission && (
-					<div className="mt-3.5 grid gap-3 sm:grid-cols-3">
-						<Field>
-							<FieldLabel
-								htmlFor="bulk-account-name"
-								className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase"
-							>
-								Name
-							</FieldLabel>
-							<BoxedInput
-								id="bulk-account-name"
-								value={bulk.accountName}
-								onChange={(e) => set({ accountName: e.target.value })}
-								placeholder="Name on the account"
-								required
-								aria-required="true"
-							/>
-						</Field>
-						<Field>
-							<FieldLabel
-								htmlFor="bulk-account-number"
-								className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase"
-							>
-								Account number
-							</FieldLabel>
-							<BoxedInput
-								id="bulk-account-number"
-								inputMode="numeric"
-								value={bulk.accountNumber}
-								onChange={(e) =>
-									set({
-										accountNumber: e.target.value
-											.replace(/[^\d\s]/g, "")
-											.slice(0, 13),
-									})
-								}
-								placeholder="10 digits"
-								required
-								aria-required="true"
-								aria-invalid={numberWrong || undefined}
-							/>
-							{numberWrong && (
-								<p className="mt-1 text-xs text-destructive">
-									An account number is 10 digits.
-								</p>
-							)}
-						</Field>
-						<Field>
-							<FieldLabel
-								htmlFor="bulk-bank"
-								className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase"
-							>
-								Bank
-							</FieldLabel>
-							<BoxedInput
-								id="bulk-bank"
-								value={bulk.bankName}
-								onChange={(e) => set({ bankName: e.target.value })}
-								placeholder="e.g. Zenith Bank"
-								required
-								aria-required="true"
-							/>
-						</Field>
-					</div>
-				)}
 			</div>
 
 			<div className="rounded-lg border border-foreground/10 p-3.5">
