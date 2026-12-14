@@ -26,7 +26,12 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+	ApiError,
 	api,
+	BULK_MIN_LITRES,
+	type BulkDetails,
+	bulkDetailsValid,
+	EMPTY_BULK,
 	type LoadingDetails,
 	type OrderLine,
 	type PlacedOrder,
@@ -175,6 +180,10 @@ function OrderPage() {
 	const [companyName, setCompanyName] = useState<string>(
 		() => readOrderDraft()?.companyName ?? "",
 	);
+	// The bulk mark (500,000 L and above) and the commission account (any order).
+	const [bulk, setBulk] = useState<BulkDetails>(
+		() => readOrderDraft()?.bulk ?? EMPTY_BULK,
+	);
 	const [order, setOrder] = useState<PlacedOrder | null>(null);
 	const [guest, setGuest] = useState<GuestDetails | null>(null);
 	const [accountError, setAccountError] = useState<string | null>(null);
@@ -210,10 +219,20 @@ function OrderPage() {
 			loading,
 			trucks,
 			companyName,
+			bulk,
 			step: step === "loading" ? "loading" : "order",
 		};
 		writeOrderDraft(draft);
-	}, [chosenDepotId, quantities, loading, trucks, companyName, step, order]);
+	}, [
+		chosenDepotId,
+		quantities,
+		loading,
+		trucks,
+		companyName,
+		bulk,
+		step,
+		order,
+	]);
 
 	// Signed-in customers never land on the account step.
 	useEffect(() => {
@@ -268,7 +287,19 @@ function OrderPage() {
 	// The order names a company on its ticket/invoice, so it's required — asked on
 	// the first step (depot & product), matching the backend's required companyName.
 	const companyProvided = companyName.trim() !== "";
-	const orderComplete = total > 0 && companyProvided;
+	/**
+	 * Bulk only counts at 500,000 L and above — dropping the quantity below it
+	 * leaves the tick as it was, but the order is not marked bulk. A ticked
+	 * commission needs its whole account, at any quantity.
+	 */
+	const litres = lines.reduce((sum, l) => sum + l.quantity, 0);
+	const bulkActive = bulk.isBulk && litres >= BULK_MIN_LITRES;
+	const shownBulk: BulkDetails | null =
+		bulkActive || bulk.hasCommission ? { ...bulk, isBulk: bulkActive } : null;
+	const orderComplete =
+		total > 0 &&
+		companyProvided &&
+		(!bulk.hasCommission || bulkDetailsValid(bulk));
 	const loadingComplete =
 		loading.type === "pickup"
 			? pickupTrucksValid(lines, trucks)
@@ -282,6 +313,7 @@ function OrderPage() {
 			loading,
 			trucks,
 			companyName,
+			bulk: shownBulk ?? undefined,
 			// Guest checkout: no session, the phone identifies the order. The
 			// details were collected on the verify step; signed-in buyers skip it.
 			guest: !isAuthed && guest ? guest : undefined,
@@ -296,8 +328,14 @@ function OrderPage() {
 		setPlaceError(null);
 		try {
 			await placeOrder();
-		} catch {
-			setPlaceError("Couldn't create the order. Try again.");
+		} catch (err) {
+			// A refusal that says why (400) is shown as it is; anything else is
+			// the generic retry message.
+			setPlaceError(
+				err instanceof ApiError && err.status === 400 && err.message
+					? err.message
+					: "Couldn't create the order. Try again.",
+			);
 		} finally {
 			setPlaceBusy(false);
 		}
@@ -334,7 +372,9 @@ function OrderPage() {
 						? "No prices set for this depot today — pick another depot, or call the desk."
 						: total === 0
 							? "Add a quantity to continue"
-							: "Enter the company this order is for",
+							: !companyProvided
+								? "Enter the company this order is for"
+								: "Enter the commission account's name, 10-digit number and bank",
 					onClick: () => setStep("loading"),
 				}
 			: step === "loading"
@@ -467,6 +507,7 @@ function OrderPage() {
 									products={depotProducts}
 									quantities={quantities}
 									companyName={companyName}
+									bulk={bulk}
 									onDepotChange={changeDepot}
 									onQuantityChange={(productId, quantity) =>
 										// One product per order (mirrors the backend and the WhatsApp
@@ -474,6 +515,7 @@ function OrderPage() {
 										setQuantities(quantity > 0 ? { [productId]: quantity } : {})
 									}
 									onCompanyNameChange={setCompanyName}
+									onBulkChange={setBulk}
 								/>
 							)}
 							{step === "loading" && (
@@ -513,6 +555,7 @@ function OrderPage() {
 										trucks={trucks}
 										companyName={companyName}
 										total={total}
+										bulk={shownBulk}
 									/>
 									{placeError && (
 										<p role="alert" className="mt-4 text-xs text-destructive">

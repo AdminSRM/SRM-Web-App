@@ -93,6 +93,48 @@ export type TruckEntry = { plate: string; quantity: number };
 /** One tanker capacity. A declared truck may not exceed this; undeclared pickups defer the split to the gate. */
 export const TRUCK_CAPACITY_LITRES = 60000;
 
+/** The smallest bulk order, in litres — the backend's lib/bulkOrders. */
+export const BULK_MIN_LITRES = 500_000;
+
+/**
+ * The bulk mark and the commission account (the MD's message, 13 Dec 2026).
+ * Two separate choices: an order of 500,000 L or more can be marked bulk;
+ * any order can say who its commission is paid to (name, account number,
+ * bank). Neither changes the price. The rate and amount are staff-only: admin
+ * sets the rate each day, and customers are not shown it.
+ */
+export type BulkDetails = {
+	isBulk: boolean;
+	hasCommission: boolean;
+	accountName: string;
+	accountNumber: string;
+	bankName: string;
+};
+
+export const EMPTY_BULK: BulkDetails = {
+	isBulk: false,
+	hasCommission: false,
+	accountName: "",
+	accountNumber: "",
+	bankName: "",
+};
+
+/** Where a placed order's commission is paid (never the rate or amount). */
+export type BulkCommission = {
+	accountName: string;
+	accountNumber: string;
+	bankName: string;
+};
+
+/** The commission account is complete enough to place: name, 10-digit number, bank. */
+export function bulkDetailsValid(bulk: BulkDetails): boolean {
+	return (
+		bulk.accountName.trim() !== "" &&
+		/^\d{10}$/.test(bulk.accountNumber.replace(/\s+/g, "")) &&
+		bulk.bankName.trim() !== ""
+	);
+}
+
 export type PlacedOrder = {
 	id: string;
 	depot_id: number;
@@ -103,6 +145,8 @@ export type PlacedOrder = {
 	loading: LoadingDetails;
 	/** Backend payment deadline; omitted when paid or not yet available. */
 	lock_expires_at?: string;
+	/** The order's commission, as the backend worked it out. */
+	commission?: BulkCommission | null;
 };
 
 export type OrderStatus =
@@ -1134,6 +1178,8 @@ export const api = {
 			 * no account access is granted — history and wallet stay behind OTP.
 			 */
 			guest?: { name: string; phone: string; email?: string };
+			/** The bulk mark (sent only at 500,000 L and above) and the commission account. */
+			bulk?: BulkDetails;
 		}): Promise<PlacedOrder> => {
 			if (input.lines.length === 0)
 				throw new ApiError(400, "Nothing to order.");
@@ -1142,7 +1188,11 @@ export const api = {
 			const endpoint = input.guest
 				? "/api/customer/orders/guest"
 				: "/api/customer/orders";
-			const placed: { order: ServerOrder; payment: ServerPayment }[] = [];
+			const placed: {
+				order: ServerOrder;
+				payment: ServerPayment;
+				commission?: BulkCommission | null;
+			}[] = [];
 			for (const line of input.lines) {
 				const body: Record<string, unknown> = {
 					depot: input.depot.id,
@@ -1155,6 +1205,17 @@ export const api = {
 					deliveryType: input.loading.type,
 				};
 				if (companyName) body.companyName = companyName;
+				if (input.bulk?.isBulk && line.quantity >= BULK_MIN_LITRES) {
+					body.isBulk = true;
+				}
+				if (input.bulk?.hasCommission) {
+					body.commissionAccountName = input.bulk.accountName.trim();
+					body.commissionAccountNumber = input.bulk.accountNumber.replace(
+						/\s+/g,
+						"",
+					);
+					body.commissionBankName = input.bulk.bankName.trim();
+				}
 				if (input.guest) {
 					body.name = input.guest.name.trim();
 					body.phone = normalizePhone(input.guest.phone) ?? input.guest.phone;
@@ -1179,6 +1240,7 @@ export const api = {
 				const data = await request<{
 					order: ServerOrder;
 					payment: ServerPayment;
+					commission?: BulkCommission | null;
 				}>(endpoint, { method: "POST", body });
 				placed.push(data);
 			}
@@ -1207,6 +1269,7 @@ export const api = {
 						? total
 						: input.lines.reduce((s, l) => s + l.unit_price * l.quantity, 0),
 				loading: input.loading,
+				commission: placed.find((p) => p.commission)?.commission ?? null,
 				...(lastPlacement.paidFromWallet || !first.expiresAt
 					? {}
 					: { lock_expires_at: first.expiresAt }),

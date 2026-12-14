@@ -1,4 +1,5 @@
 import {
+	type BulkDetails,
 	type Depot,
 	type LoadingDetails,
 	type OrderLine,
@@ -18,6 +19,7 @@ export default function ReviewStep({
 	trucks,
 	companyName,
 	total,
+	bulk = null,
 }: {
 	depot: Depot | null;
 	lines: OrderLine[];
@@ -25,6 +27,8 @@ export default function ReviewStep({
 	trucks: Record<number, TruckEntry[]>;
 	companyName: string;
 	total: number;
+	/** The bulk mark and the commission account, when either was chosen. */
+	bulk?: BulkDetails | null;
 }) {
 	const { orderExpiryHours } = useCatalog();
 	const line = lines[0];
@@ -76,6 +80,15 @@ export default function ReviewStep({
 					]
 				: []),
 		{ label: "Company", value: companyName.trim() || "—" },
+		...(bulk?.isBulk ? [{ label: "Bulk buyer", value: "Yes" }] : []),
+		...(bulk?.hasCommission
+			? [
+					{
+						label: "Commission paid to",
+						value: `${bulk.accountName.trim()} · ${bulk.accountNumber.replace(/\s+/g, "")} · ${bulk.bankName.trim()}`,
+					},
+				]
+			: []),
 		{ label: "Order total", value: formatNaira(total) },
 	];
 
