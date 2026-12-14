@@ -238,7 +238,10 @@ export default function OrderStep({
 				</div>
 			)}
 
-			{selected && isOrderable(selected) && qty > 0 && (
+			{/* Shows as soon as a product is picked, before any quantity: the MD
+			    could not find the commission when it waited for the quantity
+			    (14 Dec 2026 meeting). */}
+			{selected && isOrderable(selected) && (
 				<BulkBuyer qty={qty} unit={unit} bulk={bulk} onChange={onBulkChange} />
 			)}
 
@@ -287,35 +290,10 @@ function BulkBuyer({
 	const set = (patch: Partial<BulkDetails>) => onChange({ ...bulk, ...patch });
 	const digits = bulk.accountNumber.replace(/\s+/g, "");
 	const numberWrong = digits !== "" && !/^\d{10}$/.test(digits);
+	const canBeBulk = qty >= BULK_MIN_LITRES;
 	return (
 		<div className="mt-3 space-y-2.5">
-			{qty >= BULK_MIN_LITRES ? (
-				<div className="rounded-lg border border-foreground/10 p-3.5">
-					<Field orientation="horizontal" className="items-start">
-						<Checkbox
-							id="bulk-order"
-							checked={bulk.isBulk}
-							onCheckedChange={(checked) => set({ isBulk: checked === true })}
-						/>
-						<FieldLabel htmlFor="bulk-order" className="block font-normal">
-							<span className="block text-sm font-semibold">
-								I am a bulk buyer
-							</span>
-							<span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
-								{BULK_MIN_LITRES.toLocaleString()} {unit} and above. Same price
-								and approval as any other order.
-							</span>
-						</FieldLabel>
-					</Field>
-				</div>
-			) : (
-				<p className="text-xs text-muted-foreground">
-					Ordering {BULK_MIN_LITRES.toLocaleString()} {unit} or more? You can
-					mark it as a bulk order.
-				</p>
-			)}
-
-			<div className="rounded-lg border border-foreground/10 p-3.5">
+			<div className="rounded-lg border border-accent/30 bg-accent/5 p-3.5">
 				<Field orientation="horizontal" className="items-start">
 					<Checkbox
 						id="commission-order"
@@ -399,6 +377,37 @@ function BulkBuyer({
 						</Field>
 					</div>
 				)}
+			</div>
+
+			<div className="rounded-lg border border-foreground/10 p-3.5">
+				<Field
+					orientation="horizontal"
+					className="items-start"
+					data-disabled={!canBeBulk || undefined}
+				>
+					<Checkbox
+						id="bulk-order"
+						checked={bulk.isBulk && canBeBulk}
+						disabled={!canBeBulk}
+						onCheckedChange={(checked) => set({ isBulk: checked === true })}
+					/>
+					<FieldLabel htmlFor="bulk-order" className="block font-normal">
+						<span
+							className={
+								canBeBulk
+									? "block text-sm font-semibold"
+									: "block text-sm font-semibold text-muted-foreground"
+							}
+						>
+							I am a bulk buyer
+						</span>
+						<span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
+							{canBeBulk
+								? `${BULK_MIN_LITRES.toLocaleString()} ${unit} and above. Same price and approval as any other order.`
+								: `For orders of ${BULK_MIN_LITRES.toLocaleString()} ${unit} or more. Enter that quantity to tick it.`}
+						</span>
+					</FieldLabel>
+				</Field>
 			</div>
 		</div>
 	);
