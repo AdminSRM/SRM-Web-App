@@ -105,7 +105,11 @@ export const BULK_MIN_LITRES = 500_000;
  */
 export type BulkDetails = {
 	isBulk: boolean;
-	hasCommission: boolean;
+	/**
+	 * null until the buyer answers Yes or No: the question cannot be skipped
+	 * (the MD, 14 Dec 2026: a tick box left unticked is a commission missed).
+	 */
+	hasCommission: boolean | null;
 	accountName: string;
 	accountNumber: string;
 	bankName: string;
@@ -113,7 +117,7 @@ export type BulkDetails = {
 
 export const EMPTY_BULK: BulkDetails = {
 	isBulk: false,
-	hasCommission: false,
+	hasCommission: null,
 	accountName: "",
 	accountNumber: "",
 	bankName: "",

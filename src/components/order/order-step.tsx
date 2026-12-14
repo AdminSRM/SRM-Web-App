@@ -293,24 +293,60 @@ function BulkBuyer({
 	const canBeBulk = qty >= BULK_MIN_LITRES;
 	return (
 		<div className="mt-3 space-y-2.5">
-			<div className="rounded-lg border border-accent/30 bg-accent/5 p-3.5">
-				<Field orientation="horizontal" className="items-start">
-					<Checkbox
-						id="commission-order"
-						checked={bulk.hasCommission}
-						onCheckedChange={(checked) =>
-							set({ hasCommission: checked === true })
-						}
-					/>
-					<FieldLabel htmlFor="commission-order" className="block font-normal">
-						<span className="block text-sm font-semibold">
-							A commission applies to this order
-						</span>
-						<span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
-							Please enter the account your commission will be paid into.
-						</span>
-					</FieldLabel>
-				</Field>
+			{/* A required Yes or No, nothing picked to start with: a tick box left
+			    alone was a commission skipped (the MD, 14 Dec 2026). */}
+			<div
+				className={cn(
+					"rounded-lg border p-3.5",
+					bulk.hasCommission === null
+						? "border-accent/60 bg-accent/5"
+						: "border-accent/30 bg-accent/5",
+				)}
+			>
+				<p id="commission-question" className="text-sm font-semibold">
+					Does a commission apply to this order?
+					<span className="ml-1 text-destructive" aria-hidden>
+						*
+					</span>
+				</p>
+				<p className="mt-0.5 text-xs leading-snug text-muted-foreground">
+					{bulk.hasCommission
+						? "Please enter the account your commission will be paid into."
+						: "Choose Yes or No to continue."}
+				</p>
+				<div
+					role="radiogroup"
+					aria-labelledby="commission-question"
+					aria-required="true"
+					className="mt-3 grid grid-cols-2 gap-2.5"
+				>
+					{(
+						[
+							{ value: true, id: "commission-yes", label: "Yes" },
+							{ value: false, id: "commission-no", label: "No" },
+						] as const
+					).map((opt) => {
+						const on = bulk.hasCommission === opt.value;
+						return (
+							<button
+								key={opt.id}
+								id={opt.id}
+								type="button"
+								role="radio"
+								aria-checked={on}
+								onClick={() => set({ hasCommission: opt.value })}
+								className={cn(
+									"flex h-11 items-center justify-center gap-2 rounded-lg border text-sm font-semibold transition-colors",
+									on
+										? "border-accent bg-accent text-accent-foreground"
+										: "border-input bg-card hover:border-accent/60",
+								)}
+							>
+								{opt.label}
+							</button>
+						);
+					})}
+				</div>
 
 				{bulk.hasCommission && (
 					<div className="mt-3.5 grid gap-3 sm:grid-cols-3">
