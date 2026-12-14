@@ -1,4 +1,9 @@
-import type { LoadingDetails, OrderRecord, TruckEntry } from "./api";
+import type {
+	BulkDetails,
+	LoadingDetails,
+	OrderRecord,
+	TruckEntry,
+} from "./api";
 
 /**
  * A half-built depot order survives a refresh while you're still in the
@@ -20,6 +25,8 @@ export type OrderDraft = {
 	trucks?: Record<number, TruckEntry[]>;
 	/** The company this order is for — optional, may differ from the profile. */
 	companyName?: string;
+	/** The bulk mark and commission account, while they are being typed. */
+	bulk?: BulkDetails;
 	step: "order" | "loading";
 };
 

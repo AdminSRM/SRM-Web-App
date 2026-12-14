@@ -1,8 +1,14 @@
 import { useState } from "react";
 import { BoxedInput, BoxedSelect } from "@/components/order/boxed";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { NativeSelectOption } from "@/components/ui/native-select";
-import type { Depot, DepotProduct } from "@/lib/api";
+import {
+	BULK_MIN_LITRES,
+	type BulkDetails,
+	type Depot,
+	type DepotProduct,
+} from "@/lib/api";
 import { formatNaira, hasPublishedPrice } from "@/lib/use-catalog";
 import { cn } from "@/lib/utils";
 
@@ -41,18 +47,22 @@ export default function OrderStep({
 	products,
 	quantities,
 	companyName,
+	bulk,
 	onDepotChange,
 	onQuantityChange,
 	onCompanyNameChange,
+	onBulkChange,
 }: {
 	depots: Depot[];
 	depot: Depot | null;
 	products: DepotProduct[];
 	quantities: Record<number, number>;
 	companyName: string;
+	bulk: BulkDetails;
 	onDepotChange: (depotId: number) => void;
 	onQuantityChange: (productId: number, quantity: number) => void;
 	onCompanyNameChange: (companyName: string) => void;
+	onBulkChange: (bulk: BulkDetails) => void;
 }) {
 	const openDepots = depots.filter((d) => d.is_open);
 
@@ -228,6 +238,10 @@ export default function OrderStep({
 				</div>
 			)}
 
+			{selected && isOrderable(selected) && qty > 0 && (
+				<BulkBuyer qty={qty} unit={unit} bulk={bulk} onChange={onBulkChange} />
+			)}
+
 			{/* Order-level: the company this order is placed for, named on the
           ticket/invoice. Required — matches the backend and the WhatsApp flow. */}
 			<div className="mt-5">
@@ -248,6 +262,143 @@ export default function OrderStep({
 						aria-required="true"
 					/>
 				</Field>
+			</div>
+		</div>
+	);
+}
+
+/**
+ * Bulk buyer and commission (the MD's message of 13 Dec 2026) — two separate
+ * choices. An order of 500,000 L or more can be marked bulk. Any order can
+ * say who its commission is paid to: name, account number and bank. Neither
+ * changes the price or the approval.
+ */
+function BulkBuyer({
+	qty,
+	unit,
+	bulk,
+	onChange,
+}: {
+	qty: number;
+	unit: string;
+	bulk: BulkDetails;
+	onChange: (bulk: BulkDetails) => void;
+}) {
+	const set = (patch: Partial<BulkDetails>) => onChange({ ...bulk, ...patch });
+	const digits = bulk.accountNumber.replace(/\s+/g, "");
+	const numberWrong = digits !== "" && !/^\d{10}$/.test(digits);
+	return (
+		<div className="mt-3 space-y-2.5">
+			{qty >= BULK_MIN_LITRES ? (
+				<div className="rounded-lg border border-foreground/10 p-3.5">
+					<Field orientation="horizontal" className="items-start">
+						<Checkbox
+							id="bulk-order"
+							checked={bulk.isBulk}
+							onCheckedChange={(checked) => set({ isBulk: checked === true })}
+						/>
+						<FieldLabel htmlFor="bulk-order" className="block font-normal">
+							<span className="block text-sm font-semibold">
+								I am a bulk buyer
+							</span>
+							<span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
+								{BULK_MIN_LITRES.toLocaleString()} {unit} and above. Same price
+								and approval as any other order.
+							</span>
+						</FieldLabel>
+					</Field>
+				</div>
+			) : (
+				<p className="text-xs text-muted-foreground">
+					Ordering {BULK_MIN_LITRES.toLocaleString()} {unit} or more? You can
+					mark it as a bulk order.
+				</p>
+			)}
+
+			<div className="rounded-lg border border-foreground/10 p-3.5">
+				<Field orientation="horizontal" className="items-start">
+					<Checkbox
+						id="commission-order"
+						checked={bulk.hasCommission}
+						onCheckedChange={(checked) =>
+							set({ hasCommission: checked === true })
+						}
+					/>
+					<FieldLabel htmlFor="commission-order" className="block font-normal">
+						<span className="block text-sm font-semibold">
+							A commission applies to this order
+						</span>
+						<span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
+							Please enter the account your commission will be paid into.
+						</span>
+					</FieldLabel>
+				</Field>
+
+				{bulk.hasCommission && (
+					<div className="mt-3.5 grid gap-3 sm:grid-cols-3">
+						<Field>
+							<FieldLabel
+								htmlFor="bulk-account-name"
+								className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase"
+							>
+								Name
+							</FieldLabel>
+							<BoxedInput
+								id="bulk-account-name"
+								value={bulk.accountName}
+								onChange={(e) => set({ accountName: e.target.value })}
+								placeholder="Name on the account"
+								required
+								aria-required="true"
+							/>
+						</Field>
+						<Field>
+							<FieldLabel
+								htmlFor="bulk-account-number"
+								className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase"
+							>
+								Account number
+							</FieldLabel>
+							<BoxedInput
+								id="bulk-account-number"
+								inputMode="numeric"
+								value={bulk.accountNumber}
+								onChange={(e) =>
+									set({
+										accountNumber: e.target.value
+											.replace(/[^\d\s]/g, "")
+											.slice(0, 13),
+									})
+								}
+								placeholder="10 digits"
+								required
+								aria-required="true"
+								aria-invalid={numberWrong || undefined}
+							/>
+							{numberWrong && (
+								<p className="mt-1 text-xs text-destructive">
+									An account number is 10 digits.
+								</p>
+							)}
+						</Field>
+						<Field>
+							<FieldLabel
+								htmlFor="bulk-bank"
+								className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase"
+							>
+								Bank
+							</FieldLabel>
+							<BoxedInput
+								id="bulk-bank"
+								value={bulk.bankName}
+								onChange={(e) => set({ bankName: e.target.value })}
+								placeholder="e.g. Zenith Bank"
+								required
+								aria-required="true"
+							/>
+						</Field>
+					</div>
+				)}
 			</div>
 		</div>
 	);

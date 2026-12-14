@@ -118,6 +118,26 @@ export default function InvoiceStep({
 					</div>
 				</div>
 
+				{order.commission && (
+					<div className="border-b bg-accent/5 px-5 py-4">
+						<p className="text-[0.65rem] tracking-[0.22em] text-muted-foreground uppercase">
+							Commission account
+						</p>
+						<dl className="mt-2 space-y-1 text-sm tabular-nums">
+							<div className="flex justify-between gap-4">
+								<dt className="text-muted-foreground">Paid to</dt>
+								<dd className="text-right">
+									{order.commission.accountName} ·{" "}
+									{order.commission.accountNumber} · {order.commission.bankName}
+								</dd>
+							</div>
+						</dl>
+						<p className="mt-2 text-xs text-muted-foreground">
+							Your commission is paid into this account after loading.
+						</p>
+					</div>
+				)}
+
 				<div className="border-b px-5 py-4">
 					<div className="flex items-center justify-between gap-4">
 						<p className="text-[0.65rem] tracking-[0.22em] text-muted-foreground uppercase">
