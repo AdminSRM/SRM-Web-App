@@ -106,10 +106,11 @@ export const BULK_MIN_LITRES = 500_000;
 export type BulkDetails = {
 	isBulk: boolean;
 	/**
-	 * null until the buyer answers Yes or No: the question cannot be skipped
-	 * (the MD, 14 Dec 2026: a tick box left unticked is a commission missed).
+	 * True when any of the commission account boxes has something in it. The
+	 * boxes are always on show (the MD, 14 Dec 2026: a tick box that had to be
+	 * ticked first was a commission skipped), so this follows what was typed.
 	 */
-	hasCommission: boolean | null;
+	hasCommission: boolean;
 	accountName: string;
 	accountNumber: string;
 	bankName: string;
@@ -117,7 +118,7 @@ export type BulkDetails = {
 
 export const EMPTY_BULK: BulkDetails = {
 	isBulk: false,
-	hasCommission: null,
+	hasCommission: false,
 	accountName: "",
 	accountNumber: "",
 	bankName: "",
@@ -129,6 +130,17 @@ export type BulkCommission = {
 	accountNumber: string;
 	bankName: string;
 };
+
+/** Something was typed in any of the commission account boxes. */
+export function commissionEntered(
+	bulk: Pick<BulkDetails, "accountName" | "accountNumber" | "bankName">,
+): boolean {
+	return (
+		bulk.accountName.trim() !== "" ||
+		bulk.accountNumber.trim() !== "" ||
+		bulk.bankName.trim() !== ""
+	);
+}
 
 /** The commission account is complete enough to place: name, 10-digit number, bank. */
 export function bulkDetailsValid(bulk: BulkDetails): boolean {

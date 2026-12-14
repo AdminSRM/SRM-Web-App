@@ -88,7 +88,7 @@ export default function ReviewStep({
 						value: `${bulk.accountName.trim()} · ${bulk.accountNumber.replace(/\s+/g, "")} · ${bulk.bankName.trim()}`,
 					},
 				]
-			: [{ label: "Commission", value: "No" }]),
+			: [{ label: "Commission", value: "None" }]),
 		{ label: "Order total", value: formatNaira(total) },
 	];
 

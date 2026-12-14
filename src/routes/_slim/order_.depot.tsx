@@ -31,6 +31,7 @@ import {
 	BULK_MIN_LITRES,
 	type BulkDetails,
 	bulkDetailsValid,
+	commissionEntered,
 	EMPTY_BULK,
 	type LoadingDetails,
 	type OrderLine,
@@ -181,9 +182,12 @@ function OrderPage() {
 		() => readOrderDraft()?.companyName ?? "",
 	);
 	// The bulk mark (500,000 L and above) and the commission account (any order).
-	const [bulk, setBulk] = useState<BulkDetails>(
-		() => readOrderDraft()?.bulk ?? EMPTY_BULK,
-	);
+	const [bulk, setBulk] = useState<BulkDetails>(() => {
+		const saved = readOrderDraft()?.bulk;
+		return saved
+			? { ...saved, hasCommission: commissionEntered(saved) }
+			: EMPTY_BULK;
+	});
 	const [order, setOrder] = useState<PlacedOrder | null>(null);
 	const [guest, setGuest] = useState<GuestDetails | null>(null);
 	const [accountError, setAccountError] = useState<string | null>(null);
@@ -296,10 +300,8 @@ function OrderPage() {
 	const bulkActive = bulk.isBulk && litres >= BULK_MIN_LITRES;
 	const shownBulk: BulkDetails | null =
 		bulkActive || bulk.hasCommission ? { ...bulk, isBulk: bulkActive } : null;
-	const commissionAnswered = bulk.hasCommission !== null;
 	const orderComplete =
 		total > 0 &&
-		commissionAnswered &&
 		companyProvided &&
 		(!bulk.hasCommission || bulkDetailsValid(bulk));
 	const loadingComplete =
@@ -374,11 +376,9 @@ function OrderPage() {
 						? "No prices set for this depot today — pick another depot, or call the desk."
 						: total === 0
 							? "Add a quantity to continue"
-							: !commissionAnswered
-								? "Answer Yes or No: does a commission apply?"
-								: !companyProvided
-									? "Enter the company this order is for"
-									: "Enter the commission account's name, 10-digit number and bank",
+							: !companyProvided
+								? "Enter the company this order is for"
+								: "Finish the commission account (name, 10-digit number and bank), or clear it if there is no commission",
 					onClick: () => setStep("loading"),
 				}
 			: step === "loading"
