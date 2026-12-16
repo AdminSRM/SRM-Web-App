@@ -6,7 +6,6 @@ import { NativeSelectOption } from "@/components/ui/native-select";
 import {
 	BULK_MIN_LITRES,
 	type BulkDetails,
-	commissionEntered,
 	type Depot,
 	type DepotProduct,
 } from "@/lib/api";
@@ -239,9 +238,7 @@ export default function OrderStep({
 				</div>
 			)}
 
-			{/* Shows as soon as a product is picked, before any quantity: the MD
-			    could not find the commission when it waited for the quantity
-			    (14 Dec 2026 meeting). */}
+			{/* Shows as soon as a product is picked, before any quantity. */}
 			{selected && isOrderable(selected) && (
 				<BulkBuyer qty={qty} unit={unit} bulk={bulk} onChange={onBulkChange} />
 			)}
@@ -272,10 +269,10 @@ export default function OrderStep({
 }
 
 /**
- * Bulk buyer and commission (the MD's message of 13 Dec 2026) — two separate
- * choices. An order of 500,000 L or more can be marked bulk. Any order can
- * say who its commission is paid to: name, account number and bank. Neither
- * changes the price or the approval.
+ * The bulk mark (the MD's message of 13 Dec 2026): an order of 500,000 L or
+ * more can be marked bulk. Same price and approval as any other order. The
+ * commission account has its own page in the order steps since 16 Dec 2026
+ * (commission-step.tsx), so this is the tick alone.
  */
 function BulkBuyer({
 	qty,
@@ -288,91 +285,10 @@ function BulkBuyer({
 	bulk: BulkDetails;
 	onChange: (bulk: BulkDetails) => void;
 }) {
-	// A commission applies once anything is typed in its boxes; clearing them
-	// takes it off again. Nothing to tick first (the MD, 14 Dec 2026).
-	const set = (patch: Partial<BulkDetails>) => {
-		const next = { ...bulk, ...patch };
-		onChange({ ...next, hasCommission: commissionEntered(next) });
-	};
-	const digits = bulk.accountNumber.replace(/\s+/g, "");
-	const numberWrong = digits !== "" && !/^\d{10}$/.test(digits);
+	const set = (patch: Partial<BulkDetails>) => onChange({ ...bulk, ...patch });
 	const canBeBulk = qty >= BULK_MIN_LITRES;
 	return (
 		<div className="mt-3 space-y-2.5">
-			{/* Always on show, nothing to tick first: a tick box that had to be
-			    ticked before the boxes appeared was a commission skipped (the MD,
-			    14 Dec 2026). Filled in = a commission applies; left blank = none. */}
-			<div className="rounded-lg border border-accent/30 bg-accent/5 p-3.5">
-				<p className="text-sm font-semibold">Commission account</p>
-				<p className="mt-0.5 text-xs leading-snug text-muted-foreground">
-					If a commission applies to this order, enter the account it will be
-					paid into. Leave blank if there is no commission.
-				</p>
-				<div className="mt-3.5 grid gap-3 sm:grid-cols-3">
-					<Field>
-						<FieldLabel
-							htmlFor="bulk-account-name"
-							className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase"
-						>
-							Name
-						</FieldLabel>
-						<BoxedInput
-							id="bulk-account-name"
-							value={bulk.accountName}
-							onChange={(e) => set({ accountName: e.target.value })}
-							placeholder="Name on the account"
-							required={bulk.hasCommission}
-							aria-required={bulk.hasCommission}
-						/>
-					</Field>
-					<Field>
-						<FieldLabel
-							htmlFor="bulk-account-number"
-							className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase"
-						>
-							Account number
-						</FieldLabel>
-						<BoxedInput
-							id="bulk-account-number"
-							inputMode="numeric"
-							value={bulk.accountNumber}
-							onChange={(e) =>
-								set({
-									accountNumber: e.target.value
-										.replace(/[^\d\s]/g, "")
-										.slice(0, 13),
-								})
-							}
-							placeholder="10 digits"
-							required={bulk.hasCommission}
-							aria-required={bulk.hasCommission}
-							aria-invalid={numberWrong || undefined}
-						/>
-						{numberWrong && (
-							<p className="mt-1 text-xs text-destructive">
-								An account number is 10 digits.
-							</p>
-						)}
-					</Field>
-					<Field>
-						<FieldLabel
-							htmlFor="bulk-bank"
-							className="text-[0.65rem] tracking-[0.18em] text-muted-foreground uppercase"
-						>
-							Bank
-						</FieldLabel>
-						<BoxedInput
-							id="bulk-bank"
-							value={bulk.bankName}
-							onChange={(e) => set({ bankName: e.target.value })}
-							placeholder="e.g. Zenith Bank"
-							required={bulk.hasCommission}
-							aria-required={bulk.hasCommission}
-						/>
-					</Field>
-				</div>
-			</div>
-
 			<div className="rounded-lg border border-foreground/10 p-3.5">
 				<Field
 					orientation="horizontal"
