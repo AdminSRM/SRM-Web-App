@@ -75,9 +75,9 @@ const searchSchema = z.object({
 /** The wizard's steps, in the shared card-wizard chrome. */
 const DEPOT_STEPS: readonly WizardStep<StepKey>[] = [
 	{ key: "order", label: "Order", icon: Fuel },
-	{ key: "commission", label: "Commission", icon: HandCoins },
 	{ key: "loading", label: "Loading", icon: Truck },
 	{ key: "verify", label: "Your details", icon: UserRound },
+	{ key: "commission", label: "Commission", icon: HandCoins },
 	{ key: "review", label: "Review", icon: ListChecks },
 	{ key: "payment", label: "Payment", icon: CreditCard },
 ];
@@ -91,8 +91,7 @@ const STEP_COPY: Partial<
 	},
 	commission: {
 		title: "Commission",
-		description:
-			"Who the commission on this order is paid to: bank, account number and account name.",
+		description: "Insert bank details for commission.",
 	},
 	loading: {
 		title: "Loading",
@@ -265,8 +264,15 @@ function OrderPage() {
 
 	// Signed-in customers never land on the account step.
 	useEffect(() => {
-		if (isAuthed && step === "verify") setStep("review");
+		if (isAuthed && step === "verify") setStep("commission");
 	}, [isAuthed, step]);
+
+	// Commission comes after Your details. A guest who reloads on it has lost
+	// the name and phone (they are not kept in the draft), so ask again.
+	useEffect(() => {
+		if (auth.status === "guest" && step === "commission" && !guest)
+			setStep("verify");
+	}, [auth.status, step, guest]);
 
 	const openDepots = useMemo(() => depots.filter((d) => d.is_open), [depots]);
 	// Explicit choice > depot in the link > the buyer's saved default.
@@ -388,7 +394,7 @@ function OrderPage() {
 	const goAfterLoading = () => {
 		setAccountError(null);
 		setPlaceError(null);
-		setStep(isAuthed ? "review" : "verify");
+		setStep(isAuthed ? "commission" : "verify");
 	};
 
 	const cta: WizardCta | null =
@@ -401,7 +407,7 @@ function OrderPage() {
 						: total === 0
 							? "Add a quantity to continue"
 							: "Enter the company this order is for",
-					onClick: () => setStep("commission"),
+					onClick: () => setStep("loading"),
 				}
 			: step === "commission"
 				? {
@@ -410,7 +416,7 @@ function OrderPage() {
 							: "Continue without commission",
 						disabled: !commissionComplete,
 						hint: "Finish all three lines (bank, 10-digit account number, account name), or clear them if there is no commission",
-						onClick: () => setStep("loading"),
+						onClick: () => setStep("review"),
 					}
 				: step === "loading"
 					? {
@@ -470,14 +476,14 @@ function OrderPage() {
 	const copy = STEP_COPY[step];
 
 	const onStepBack =
-		step === "commission"
+		step === "loading"
 			? () => setStep("order")
-			: step === "loading"
-				? () => setStep("commission")
-				: step === "verify"
-					? () => setStep("loading")
+			: step === "verify"
+				? () => setStep("loading")
+				: step === "commission"
+					? () => setStep(isAuthed ? "loading" : "verify")
 					: step === "review"
-						? () => setStep(isAuthed ? "loading" : "verify")
+						? () => setStep("commission")
 						: undefined;
 
 	/** Top-left exit — wipe the session draft so a later visit starts clean. */
@@ -515,6 +521,9 @@ function OrderPage() {
 						if (s === "payment") return;
 						if (s === "verify" && isAuthed) return;
 						if (s === "review" && !isAuthed && step !== "review") return;
+						// Commission now follows Your details: a guest gets there by giving
+						// their name and phone first.
+						if (s === "commission" && !isAuthed && !guest) return;
 						setStep(s);
 					}}
 				/>
@@ -577,13 +586,14 @@ function OrderPage() {
 									onReady={(details) => {
 										setGuest(details);
 										setAccountError(null);
-										setStep("review");
+										setStep("commission");
 									}}
 									onVerified={() => {
 										setAccountError(null);
-										setStep("review");
+										setStep("commission");
 									}}
 									continueHandlerRef={accountContinueRef}
+									initial={guest}
 								/>
 							)}
 							{step === "review" && (
