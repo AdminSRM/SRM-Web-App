@@ -37,6 +37,8 @@ type VerifyStepProps = {
 	/** Advances past this step when a session already exists (or appears). */
 	onVerified: () => void;
 	continueHandlerRef: { current: (() => Promise<void>) | null };
+	/** What the guest already typed, so coming Back from Commission keeps it. */
+	initial?: GuestDetails | null;
 };
 
 /**
@@ -51,14 +53,24 @@ export default function VerifyStep({
 	onReady,
 	onVerified,
 	continueHandlerRef,
+	initial,
 }: VerifyStepProps) {
 	const auth = useAuth();
 
 	const form = useForm({
 		defaultValues: {
-			name: auth.status === "authed" ? auth.customer.name || "" : "",
-			phone: auth.status === "authed" ? auth.customer.phone || "" : "",
-			email: auth.status === "authed" ? auth.customer.email?.trim() || "" : "",
+			name:
+				auth.status === "authed"
+					? auth.customer.name || ""
+					: initial?.name || "",
+			phone:
+				auth.status === "authed"
+					? auth.customer.phone || ""
+					: initial?.phone || "",
+			email:
+				auth.status === "authed"
+					? auth.customer.email?.trim() || ""
+					: initial?.email || "",
 		},
 		validators: { onChange: detailsSchema },
 	});
