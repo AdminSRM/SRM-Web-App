@@ -27,7 +27,7 @@ export type OrderDraft = {
 	companyName?: string;
 	/** The bulk mark and commission account, while they are being typed. */
 	bulk?: BulkDetails;
-	step: "order" | "loading";
+	step: "order" | "commission" | "loading";
 };
 
 export function readOrderDraft(): OrderDraft | null {

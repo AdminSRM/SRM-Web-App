@@ -1,7 +1,15 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { CreditCard, Fuel, ListChecks, Truck, UserRound } from "lucide-react";
+import {
+	CreditCard,
+	Fuel,
+	HandCoins,
+	ListChecks,
+	Truck,
+	UserRound,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
+import CommissionStep from "@/components/order/commission-step";
 import InvoiceStep from "@/components/order/invoice-step";
 import LoadingStep from "@/components/order/loading-step";
 import NextSteps from "@/components/order/next-steps";
@@ -52,7 +60,13 @@ import { formatNaira, hasPublishedPrice, useCatalog } from "@/lib/use-catalog";
 import { useSettings } from "@/lib/use-settings";
 
 /** The depot wizard's steps (payment stands alone after the order is created). */
-type StepKey = "order" | "loading" | "verify" | "review" | "payment";
+type StepKey =
+	| "order"
+	| "commission"
+	| "loading"
+	| "verify"
+	| "review"
+	| "payment";
 
 const searchSchema = z.object({
 	depot: z.number().optional(),
@@ -61,6 +75,7 @@ const searchSchema = z.object({
 /** The wizard's steps, in the shared card-wizard chrome. */
 const DEPOT_STEPS: readonly WizardStep<StepKey>[] = [
 	{ key: "order", label: "Order", icon: Fuel },
+	{ key: "commission", label: "Commission", icon: HandCoins },
 	{ key: "loading", label: "Loading", icon: Truck },
 	{ key: "verify", label: "Your details", icon: UserRound },
 	{ key: "review", label: "Review", icon: ListChecks },
@@ -73,6 +88,11 @@ const STEP_COPY: Partial<
 	order: {
 		title: "Order",
 		description: "Select a depot and product, then the litres you need.",
+	},
+	commission: {
+		title: "Commission",
+		description:
+			"Who the commission on this order is paid to: bank, account number and account name.",
 	},
 	loading: {
 		title: "Loading",
@@ -224,7 +244,12 @@ function OrderPage() {
 			trucks,
 			companyName,
 			bulk,
-			step: step === "loading" ? "loading" : "order",
+			step:
+				step === "loading"
+					? "loading"
+					: step === "commission"
+						? "commission"
+						: "order",
 		};
 		writeOrderDraft(draft);
 	}, [
@@ -293,17 +318,16 @@ function OrderPage() {
 	const companyProvided = companyName.trim() !== "";
 	/**
 	 * Bulk only counts at 500,000 L and above — dropping the quantity below it
-	 * leaves the tick as it was, but the order is not marked bulk. A ticked
-	 * commission needs its whole account, at any quantity.
+	 * leaves the tick as it was, but the order is not marked bulk. A commission
+	 * started on its page needs its whole account, at any quantity.
 	 */
 	const litres = lines.reduce((sum, l) => sum + l.quantity, 0);
 	const bulkActive = bulk.isBulk && litres >= BULK_MIN_LITRES;
 	const shownBulk: BulkDetails | null =
 		bulkActive || bulk.hasCommission ? { ...bulk, isBulk: bulkActive } : null;
-	const orderComplete =
-		total > 0 &&
-		companyProvided &&
-		(!bulk.hasCommission || bulkDetailsValid(bulk));
+	const orderComplete = total > 0 && companyProvided;
+	// Blank = no commission; started = all three lines, valid.
+	const commissionComplete = !bulk.hasCommission || bulkDetailsValid(bulk);
 	const loadingComplete =
 		loading.type === "pickup"
 			? pickupTrucksValid(lines, trucks)
@@ -376,33 +400,40 @@ function OrderPage() {
 						? "No prices set for this depot today — pick another depot, or call the desk."
 						: total === 0
 							? "Add a quantity to continue"
-							: !companyProvided
-								? "Enter the company this order is for"
-								: "Finish the commission account (name, 10-digit number and bank), or clear it if there is no commission",
-					onClick: () => setStep("loading"),
+							: "Enter the company this order is for",
+					onClick: () => setStep("commission"),
 				}
-			: step === "loading"
+			: step === "commission"
 				? {
-						label: "Continue",
-						disabled: !loadingComplete,
-						hint:
-							loading.type === "pickup"
-								? "Finish the truck split so the litres total your order, or clear it to skip"
-								: "Choose a delivery state and address to continue",
-						onClick: goAfterLoading,
+						label: bulk.hasCommission
+							? "Continue"
+							: "Continue without commission",
+						disabled: !commissionComplete,
+						hint: "Finish all three lines (bank, 10-digit account number, account name), or clear them if there is no commission",
+						onClick: () => setStep("loading"),
 					}
-				: step === "verify" && !isAuthed
+				: step === "loading"
 					? {
 							label: "Continue",
-							onClick: () => void accountContinueRef.current?.(),
+							disabled: !loadingComplete,
+							hint:
+								loading.type === "pickup"
+									? "Finish the truck split so the litres total your order, or clear it to skip"
+									: "Choose a delivery state and address to continue",
+							onClick: goAfterLoading,
 						}
-					: step === "review"
+					: step === "verify" && !isAuthed
 						? {
-								label: "Place order",
-								busy: placeBusy,
-								onClick: () => void createOrder(),
+								label: "Continue",
+								onClick: () => void accountContinueRef.current?.(),
 							}
-						: null;
+						: step === "review"
+							? {
+									label: "Place order",
+									busy: placeBusy,
+									onClick: () => void createOrder(),
+								}
+							: null;
 
 	// After create, payment is the receipt + pay surface — it drops the card
 	// chrome and stands with the stepper so Payment reads as the final tab.
@@ -439,13 +470,15 @@ function OrderPage() {
 	const copy = STEP_COPY[step];
 
 	const onStepBack =
-		step === "loading"
+		step === "commission"
 			? () => setStep("order")
-			: step === "verify"
-				? () => setStep("loading")
-				: step === "review"
-					? () => setStep(isAuthed ? "loading" : "verify")
-					: undefined;
+			: step === "loading"
+				? () => setStep("commission")
+				: step === "verify"
+					? () => setStep("loading")
+					: step === "review"
+						? () => setStep(isAuthed ? "loading" : "verify")
+						: undefined;
 
 	/** Top-left exit — wipe the session draft so a later visit starts clean. */
 	const leaveWizard = () => {
@@ -521,6 +554,9 @@ function OrderPage() {
 									onCompanyNameChange={setCompanyName}
 									onBulkChange={setBulk}
 								/>
+							)}
+							{step === "commission" && (
+								<CommissionStep bulk={bulk} onChange={setBulk} />
 							)}
 							{step === "loading" && (
 								<LoadingStep
